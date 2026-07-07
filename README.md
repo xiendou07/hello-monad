@@ -57,6 +57,10 @@ forge create src/TodoList.sol:TodoList --rpc-url monad_testnet --account <keysto
 
 **方式一：网页前端（推荐，可视化）**
 
+在线打开：https://xiendou07.github.io/hello-monad/
+
+也可以本地打开：
+
 打开 [`frontend/index.html`](frontend/index.html)（双击用浏览器打开，或 `open frontend/index.html`）：
 - **查询待办**：不需要钱包，直接输入地址查看该地址名下的全部待办（read，不花 gas）。
 - **新建 / 切换完成**：在页面上粘贴一次测试网私钥"解锁签名"（只留在页面内存里，刷新即清空，
