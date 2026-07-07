@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8" />
+<title>TodoList · Monad Testnet</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f7f7f8;
+    --card: #ffffff;
+    --border: #e2e2e6;
+    --text: #1a1a1e;
+    --muted: #6b6b76;
+    --accent: #5b5bd6;
+    --done: #1a9c5c;
+    --danger: #d64545;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #16161a;
+      --card: #1f1f24;
+      --border: #33333a;
+      --text: #ececef;
+      --muted: #9a9aa4;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    padding: 24px 16px 80px;
+  }
+  main { max-width: 640px; margin: 0 auto; }
+  h1 { font-size: 1.4rem; margin-bottom: 4px; }
+  .subtitle { color: var(--muted); font-size: 0.9rem; margin-bottom: 20px; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 18px;
+    margin-bottom: 16px;
+  }
+  .card h2 { font-size: 1rem; margin: 0 0 12px; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.85rem; word-break: break-all; }
+  .row { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+  input[type="text"], input[type="password"] {
+    flex: 1;
+    min-width: 160px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text);
+    font-size: 0.9rem;
+  }
+  button {
+    padding: 8px 14px;
+    border-radius: 8px;
+    border: none;
+    background: var(--accent);
+    color: white;
+    font-size: 0.9rem;
+    cursor: pointer;
+  }
+  button:hover { opacity: 0.9; }
+  button.secondary { background: transparent; border: 1px solid var(--border); color: var(--text); }
+  #todo-list { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+  .todo-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+  .todo-id { color: var(--muted); font-size: 0.8rem; min-width: 28px; }
+  .todo-text { flex: 1; }
+  .todo-text.done { text-decoration: line-through; color: var(--muted); }
+  .toggle-btn { font-size: 0.8rem; padding: 6px 10px; }
+  #status { font-size: 0.85rem; color: var(--muted); min-height: 1.2em; margin-top: 8px; }
+  #status.error { color: var(--danger); }
+  #status.success { color: var(--done); }
+  .warn {
+    font-size: 0.82rem;
+    background: color-mix(in srgb, var(--danger) 12%, transparent);
+    border: 1px solid var(--danger);
+    border-radius: 8px;
+    padding: 10px 12px;
+    margin-bottom: 12px;
+  }
+  #tx-log { font-size: 0.8rem; margin-top: 10px; }
+  #tx-log a { color: var(--accent); }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <h1>TodoList</h1>
+  <div class="subtitle">部署在 Monad Testnet 上的链上待办合约 · 合约地址
+    <span class="mono" id="contract-addr"></span>
+    (<a id="contract-explorer-link" href="#" target="_blank">在浏览器查看</a>)
+  </div>
+
+  <div class="card">
+    <h2>网络状态</h2>
+    <div id="network-status" class="mono">检测中...</div>
+  </div>
+
+  <div class="card">
+    <h2>查询待办（只读，不用钱包）</h2>
+    <div class="row">
+      <input type="text" id="address-input" placeholder="0x... 要查询的地址" />
+      <button id="load-btn">查询</button>
+    </div>
+    <div id="todo-list"></div>
+  </div>
+
+  <div class="card">
+    <h2>解锁签名（写入待办需要）</h2>
+    <div class="warn">
+      私钥只会在这个页面的内存里用于本地签名，<b>不会被发送到任何服务器</b>，刷新页面即清空。
+      仅在你自己电脑上打开这个文件时这样做——不要把私钥粘贴进任何别的网站。
+    </div>
+    <div class="row">
+      <input type="password" id="pk-input" placeholder="粘贴测试网钱包私钥" />
+      <button id="unlock-btn">解锁签名</button>
+    </div>
+    <div id="signer-status" class="mono">尚未解锁</div>
+  </div>
+
+  <div class="card">
+    <h2>新建待办（write，需要先解锁签名）</h2>
+    <div class="row">
+      <input type="text" id="new-todo-input" placeholder="待办内容" />
+      <button id="create-btn">创建</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>状态 / 交易记录</h2>
+    <div id="status"></div>
+    <div id="tx-log"></div>
+  </div>
+</main>
+
+<script type="module">
+import { JsonRpcProvider, Contract, Wallet, isAddress } from "https://cdn.jsdelivr.net/npm/ethers@6.13.4/+esm";
+
+const RPC_URL = "https://testnet-rpc.monad.xyz";
+const CHAIN_ID = 10143n;
+const CONTRACT_ADDRESS = "0x771af4879259ddf7b578527dD947F4E72ca86EA9";
+const EXPLORER = "https://testnet.monadscan.com";
+const DEFAULT_ADDRESS = "0x0A2fac8ae58C36bc61593bc822A13099911B3336";
+
+const ABI = [
+  "function createTodo(string text) returns (uint256 id)",
+  "function toggleTodo(uint256 id)",
+  "function updateText(uint256 id, string text)",
+  "function getTodos(address user) view returns (tuple(string text, bool completed)[])",
+  "function todoCount(address user) view returns (uint256)"
+];
+
+const provider = new JsonRpcProvider(RPC_URL);
+const readContract = new Contract(CONTRACT_ADDRESS, ABI, provider);
+let signer = null; // ethers.Wallet，只存在于这次页面会话的内存里
+
+const $ = (id) => document.getElementById(id);
+const networkStatusEl = $("network-status");
+const addressInput = $("address-input");
+const listEl = $("todo-list");
+const statusEl = $("status");
+const pkInput = $("pk-input");
+const signerStatusEl = $("signer-status");
+const newTodoInput = $("new-todo-input");
+const txLogEl = $("tx-log");
+
+$("contract-addr").textContent = CONTRACT_ADDRESS;
+$("contract-explorer-link").href = `${EXPLORER}/address/${CONTRACT_ADDRESS}`;
+addressInput.value = DEFAULT_ADDRESS;
+
+function setStatus(msg, kind) {
+  statusEl.textContent = msg;
+  statusEl.className = kind || "";
+}
+
+function escapeHtml(s) {
+  const d = document.createElement("div");
+  d.textContent = s;
+  return d.innerHTML;
+}
+
+function logTx(hash, label) {
+  const a = document.createElement("a");
+  a.href = `${EXPLORER}/tx/${hash}`;
+  a.target = "_blank";
+  a.textContent = `${label}: ${hash}`;
+  txLogEl.prepend(document.createElement("br"));
+  txLogEl.prepend(a);
+}
+
+async function checkNetwork() {
+  try {
+    const net = await provider.getNetwork();
+    networkStatusEl.textContent = net.chainId === CHAIN_ID
+      ? `✅ 已连接 Monad Testnet (chainId ${net.chainId})`
+      : `⚠️ RPC 返回的 chainId 是 ${net.chainId}，不是期望的 ${CHAIN_ID}`;
+  } catch (e) {
+    networkStatusEl.textContent = `❌ 无法连接 RPC: ${e.message}`;
+  }
+}
+
+function renderTodos(todos) {
+  listEl.innerHTML = "";
+  if (todos.length === 0) {
+    listEl.innerHTML = '<div class="mono" style="color:var(--muted)">这个地址还没有待办</div>';
+    return;
+  }
+  todos.forEach((t, id) => {
+    const row = document.createElement("div");
+    row.className = "todo-row";
+    row.innerHTML = `
+      <span class="todo-id">#${id}</span>
+      <span class="todo-text ${t.completed ? "done" : ""}">${escapeHtml(t.text)}</span>
+      <button class="toggle-btn secondary">${t.completed ? "标记未完成" : "标记完成"}</button>
+    `;
+    row.querySelector(".toggle-btn").addEventListener("click", () => toggleTodo(id));
+    listEl.appendChild(row);
+  });
+}
+
+async function loadTodos() {
+  const addr = addressInput.value.trim();
+  if (!isAddress(addr)) { setStatus("地址格式不对", "error"); return; }
+  setStatus("加载中...");
+  try {
+    const todos = await readContract.getTodos(addr);
+    renderTodos(todos);
+    setStatus(`共 ${todos.length} 条待办`, "success");
+  } catch (e) {
+    setStatus(`读取失败: ${e.message}`, "error");
+  }
+}
+
+function requireSigner() {
+  if (!signer) {
+    setStatus("请先在上方解锁签名", "error");
+    return null;
+  }
+  return signer;
+}
+
+$("unlock-btn").addEventListener("click", () => {
+  const pk = pkInput.value.trim();
+  try {
+    signer = new Wallet(pk, provider);
+    signerStatusEl.textContent = `✅ 已解锁，签名地址: ${signer.address}`;
+    pkInput.value = "";
+  } catch (e) {
+    signerStatusEl.textContent = "❌ 私钥格式不对";
+    signer = null;
+  }
+});
+
+$("create-btn").addEventListener("click", async () => {
+  const s = requireSigner();
+  if (!s) return;
+  const text = newTodoInput.value.trim();
+  if (!text) { setStatus("待办内容不能为空", "error"); return; }
+  setStatus("发送交易中...");
+  try {
+    const tx = await readContract.connect(s).createTodo(text);
+    setStatus(`交易已发送，等待确认: ${tx.hash}`);
+    const receipt = await tx.wait();
+    setStatus(`✅ 创建成功（区块 ${receipt.blockNumber}）`, "success");
+    logTx(tx.hash, "createTodo");
+    newTodoInput.value = "";
+    if (addressInput.value.trim().toLowerCase() === s.address.toLowerCase()) loadTodos();
+  } catch (e) {
+    setStatus(`❌ 失败: ${e.shortMessage || e.message}`, "error");
+  }
+});
+
+async function toggleTodo(id) {
+  const s = requireSigner();
+  if (!s) return;
+  setStatus(`切换第 ${id} 条待办中...`);
+  try {
+    const tx = await readContract.connect(s).toggleTodo(id);
+    setStatus(`交易已发送，等待确认: ${tx.hash}`);
+    const receipt = await tx.wait();
+    setStatus(`✅ 切换成功（区块 ${receipt.blockNumber}）`, "success");
+    logTx(tx.hash, "toggleTodo");
+    loadTodos();
+  } catch (e) {
+    setStatus(`❌ 失败: ${e.shortMessage || e.message}`, "error");
+  }
+}
+
+$("load-btn").addEventListener("click", loadTodos);
+
+checkNetwork();
+loadTodos();
+</script>
+</body>
+</html>
