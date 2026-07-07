@@ -83,7 +83,7 @@ cast send <合约地址> "createTodo(string)" "my first onchain todo" --rpc-url 
 - 合约地址：[`0x771af4879259ddf7b578527dD947F4E72ca86EA9`](https://testnet.monadscan.com/address/0x771af4879259ddf7b578527dD947F4E72ca86EA9)
 - 部署交易 hash：[`0x945ec979817f78f8eaa6dc8842ace3e63397b7e80bb0845f65457d08a7d6d146`](https://testnet.monadscan.com/tx/0x945ec979817f78f8eaa6dc8842ace3e63397b7e80bb0845f65457d08a7d6d146)
 - 部署账户：`0x0A2fac8ae58C36bc61593bc822A13099911B3336`
-- 交互交易 hash（如 createTodo）：`<用前端或 cast 交互后填写>`
+- 交互交易 hash（createTodo）：[`0x6ff6ce1890bff744c0d5ce2730053e2dfdd105d947aac112746b1f862bbd8e4a`](https://testnet.monadscan.com/tx/0x6ff6ce1890bff744c0d5ce2730053e2dfdd105d947aac112746b1f862bbd8e4a)
 - 浏览器链接：https://testnet.monadscan.com/address/0x771af4879259ddf7b578527dD947F4E72ca86EA9
 
 ## 本地测试
